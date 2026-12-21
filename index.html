@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Yarrie Plain Labels</title><link rel="icon" href="icon.svg"><link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<style>
+* {box-sizing:border-box} body {margin:0;background:#e9f0f1;color:#193945;font:16px system-ui,Arial} main {max-width:680px;margin:auto;padding:16px} header,section {padding:20px;border-radius:16px;background:white;margin-bottom:16px} header {background:#173c47;color:white} h1 {margin:0 0 5px} label {display:block;font-weight:600;margin:12px 0 6px} input,select,button {font:inherit} input[type=text],select,input[type=number] {width:100%;padding:12px;border:1px solid #a9b9bd;border-radius:8px} .row {display:flex;gap:10px} .row>* {flex:1;min-width:0} button {width:100%;background:#11777e;color:white;border:0;border-radius:10px;padding:15px;font-weight:bold;margin-top:15px;cursor:pointer} button:disabled {opacity:.5} #preview {width:100%;border:1px solid #a9b9bd;background:white;display:block} small {color:#61757a} [hidden] {display:none!important} #sheets {display:none} @page {size:A4 portrait;margin:0} @media print {body {background:white;margin:0} main {display:none} #sheets {display:block} .sheet {width:210mm;height:297mm;position:relative;break-after:page;overflow:hidden} .sheet:last-child {break-after:auto} .sticker {position:absolute;display:block;overflow:hidden} }
+
+#sticker-grid {display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:12px 0} #sticker-grid button {margin:0;background:#eef3f4;color:#193945;border:1px solid #a9b9bd;padding:9px} #sticker-grid button[aria-pressed=true] {background:#11777e;color:white} #manual-controls .row button {margin-top:0}
+</style></head><body><main><header><h1>Yarrie Plain Labels</h1>LABL1002 · 16 per A4</header><section><label for="name">Label name</label><input id="name" type="text" placeholder="e.g. FENNEL GROUND" maxlength="180"><label><input type="checkbox" id="expiry"> Include expiry date</label><div id="dates" hidden><div class="row"><div><label for="day">Day</label><select id="day"></select></div><div><label for="month">Month</label><select id="month"></select></div><div><label for="year">Year</label><select id="year"></select></div></div><button id="today" type="button">RESET TO TODAY</button></div><label for="mode">Print mode</label><select id="mode"><option value="sequential">Sequential</option><option value="manual">Manual sticker selection</option></select><div id="manual-controls" hidden><p>Tap the remaining stickers on your sheet. Selected stickers turn green.</p><div id="sticker-grid"></div><div class="row"><button type="button" id="select-all">SELECT ALL</button><button type="button" id="clear-selection">CLEAR</button></div></div><div class="row" id="sequential-controls"><div><label for="qty">Quantity</label><input id="qty" type="number" min="1" max="500" value="1"></div><div><label for="start">First sticker</label><select id="start"></select></div></div><button id="print" disabled>GENERATE LABEL PDF</button><a id="pdf-link" hidden target="_blank" rel="noopener" style="display:block;margin-top:14px">OPEN PRINT-READY PDF</a><p id="status" role="status"></p><small>Open the PDF, then Share → Print. Use A4 and Actual Size if available. Test on plain paper first.</small></section><section><label>Live preview</label><svg id="preview" viewBox="0 0 277 93" xmlns="http://www.w3.org/2000/svg"></svg><small>3 mm left and right internal margins.</small></section></main><div id="sheets"></div>
+<script src="sticker-selection.js"></script><script src="label-pdf.js"></script><script>
+const W=277,H=93,PT=72/25.4,M=3*PT,NS='http://www.w3.org/2000/svg';
+const $=id=>document.getElementById(id);
+const ctx=document.createElement('canvas').getContext('2d');
+let dateEdited=false;
+function options(el,first,last,selected)
+{
+ el.replaceChildren();for(let i=first;i<=last;i++)el.add(new Option(String(i).padStart(2,'0'),i));el.value=selected;
+}
+function days()
+{
+ const n=new Date(Number($('year').value),Number($('month').value),0).getDate();options($('day'),1,n,Math.min(Number($('day').value)||1,n));
+}
+function resetDate()
+{
+ const d=new Date();options($('year'),d.getFullYear(),d.getFullYear()+20,d.getFullYear());options($('month'),1,12,d.getMonth()+1);days();$('day').value=d.getDate();dateEdited=false;
+}
+function dateText()
+{
+ return 'EXPIRY DATE: '+[$('day').value,$('month').value,$('year').value].map(x=>x.padStart(2,'0')).join('/');
+}
+function text(svg,str,top,height,maxSize)
+{
+ if(!str)return;
+ ctx.font='bold 100px Arial';const m=ctx.measureText(str);const a=m.actualBoundingBoxAscent??75,b=m.actualBoundingBoxDescent??0;
+ const left=m.actualBoundingBoxLeft??0,right=m.actualBoundingBoxRight??m.width;const width=left+right;
+ const size=Math.min(maxSize,(W-2*M)*100/Math.max(1,width),height*100/(a+b));
+ const t=document.createElementNS(NS,'text');t.setAttribute('font-family','Arial, sans-serif');t.setAttribute('font-weight','700');t.setAttribute('font-size',size);t.setAttribute('fill','black');t.setAttribute('x',(W-width*size/100)/2+left*size/100);t.setAttribute('y',top+(height-(a+b)*size/100)/2+a*size/100);t.textContent=str;svg.append(t);
+}
+function draw(svg)
+{
+ svg.replaceChildren();const exp=$('expiry').checked;const name=$('name').value.trim().toUpperCase();text(svg,name,5,exp?63:83,110);if(exp)text(svg,dateText(),72,16,14);
+}
+function refresh()
+{
+ $('pdf-link').hidden=true;$('dates').hidden=!$('expiry').checked;draw($('preview'));const manual=$('mode').value==='manual';$('manual-controls').hidden=!manual;$('sequential-controls').hidden=manual;const q=manual?selection.slots().length:Number($('qty').value);const valid=Number.isInteger(q)&&q>=1&&q<=500&&!!$('name').value.trim();$('print').disabled=!valid;$('status').textContent=q>0&&Number.isInteger(q)&&q<=500?q+' label(s) · '+(manual?1:Math.ceil((q+Number($('start').value)-1)/16))+' A4 sheet(s)':manual?'Select at least one sticker.':'';
+}
+let pdfURL;
+function printLabels()
+{
+ if(!dateEdited)resetDate();refresh();if($('print').disabled)return;
+ const manual=$('mode').value==='manual';const start=Number($('start').value)-1;
+ const positions=manual?selection.slots():Array.from({length:Number($('qty').value)},(_,k)=>k+start);
+ try
+ {
+  const canvas=document.createElement('canvas');canvas.width=W*5;canvas.height=H*5;
+  const c=canvas.getContext('2d');c.scale(5,5);c.fillStyle='white';c.fillRect(0,0,W,H);c.fillStyle='black';
+  function paint(str,top,height,maxSize)
+  {
+   c.font='bold 100px Arial';const m=c.measureText(str);
+   const a=m.actualBoundingBoxAscent ?? 75,b=m.actualBoundingBoxDescent ?? 0;
+   const l=m.actualBoundingBoxLeft ?? 0,r=m.actualBoundingBoxRight ?? m.width;
+   const size=Math.min(maxSize,(W-2*M)*100/Math.max(1,l+r),height*100/Math.max(1,a+b));
+   c.font='bold '+size+'px Arial';c.textBaseline='alphabetic';
+   const n=c.measureText(str),left=n.actualBoundingBoxLeft ?? 0,right=n.actualBoundingBoxRight ?? n.width;
+   const ascent=n.actualBoundingBoxAscent ?? size*.75,descent=n.actualBoundingBoxDescent ?? 0;
+   c.fillText(str,(W+left-right)/2,top+(height+ascent-descent)/2);
+  }
+  const exp=$('expiry').checked;paint($('name').value.trim().toUpperCase(),5,exp?63:83,110);if(exp)paint(dateText(),72,16,14);
+  const jpeg=Uint8Array.from(atob(canvas.toDataURL('image/jpeg',0.98).split(',')[1]),x=>x.charCodeAt(0));
+  const pdf=createLabelPDF(jpeg,canvas.width,canvas.height,positions);
+  if(pdfURL)URL.revokeObjectURL(pdfURL);pdfURL=URL.createObjectURL(pdf);
+  const link=$('pdf-link');link.href=pdfURL;link.hidden=false;
+  $('status').textContent+=' · PDF ready. Tap OPEN PRINT-READY PDF.';
+ }
+ catch(error){$('status').textContent='PDF error: '+error.message;}
+}
+const selection=createStickerSelection($('sticker-grid'),$('select-all'),$('clear-selection'),refresh);$('mode').addEventListener('change',refresh);resetDate();options($('start'),1,16,1);for(const id of ['name','qty','start','expiry'])$(id).addEventListener('input',refresh);for(const id of ['day','month','year'])$(id).addEventListener('change',()=>{dateEdited=true;if(id!=='day')days();refresh()});$('today').onclick=()=>{resetDate();refresh()};$('print').onclick=printLabels;$('name').addEventListener('keydown',e=>{if(e.key==='Enter'&&!$('print').disabled)printLabels()});refresh();
+</script></body></html>
